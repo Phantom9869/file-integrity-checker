@@ -254,9 +254,18 @@ def _contained_path(folder: Path, relative: str) -> Path | None:
     return folder / relative
 
 def _is_excluded(relative: str, exclude: list[str]) -> bool:
+    """True if relative matches any exclude glob, including by basename.
+
+    ``*.log`` therefore skips ``logs/app.log``, not only a log in the
+    folder root. Patterns that already name a path (``.git/*``) still
+    match the full relative path as before.
+    """
     posix = relative.replace(os.sep, "/")
+    name = posix.rsplit("/", 1)[-1]
     return any(
-        fnmatch.fnmatch(relative, pat) or fnmatch.fnmatch(posix, pat)
+        fnmatch.fnmatch(relative, pat)
+        or fnmatch.fnmatch(posix, pat)
+        or fnmatch.fnmatch(name, pat)
         for pat in exclude
     )
 

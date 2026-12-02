@@ -170,6 +170,22 @@ def test_exclude_patterns_are_honoured(tmp_path: Path) -> None:
     assert all(not c.path.endswith(".log") for c in report.changes)
 
 
+def test_exclude_glob_matches_files_in_subdirectories(tmp_path: Path) -> None:
+    """A pattern like *.log must skip logs in nested folders, not just the root."""
+    folder = tmp_path / "watched"
+    _write(folder / "keep.txt")
+    _write(folder / "nested" / "deep" / "noise.log", "ignore me")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline, exclude=["*.log"])
+
+    _write(folder / "nested" / "deep" / "noise.log", "changed")
+    _write(folder / "nested" / "other.log", "also ignored")
+    report = _check(folder, baseline, exclude=["*.log"])
+
+    assert report.severity == "OK"
+    assert all(not c.path.endswith(".log") for c in report.changes)
+
+
 def test_baseline_inside_folder_is_not_inventoried(tmp_path: Path) -> None:
     folder = tmp_path / "watched"
     _write(folder / "a.txt")
