@@ -157,6 +157,20 @@ def _require_folder(folder: str) -> Path:
         raise ValueError(f"Not a directory: '{folder_p}'")
     return folder_p
 
+
+def _require_baseline_file(baseline_path: str, *, must_exist: bool = False) -> Path:
+    """Resolve the baseline path, refusing a directory so we never write into one."""
+    baseline_p = Path(baseline_path).resolve()
+    if baseline_p.is_dir():
+        raise IsADirectoryError(
+            f"Baseline path is a directory, not a file: '{baseline_p}'"
+        )
+    if must_exist and not baseline_p.exists():
+        raise FileNotFoundError(
+            f"No baseline at '{baseline_p}'. Run 'create' first."
+        )
+    return baseline_p
+
 def _atomic_write_text(path: Path, text: str) -> None:
     """Write text to path via a temp file + replace so a crash cannot truncate it."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -350,7 +364,7 @@ def create_baseline(
         raise ValueError(f"Unsupported algorithm '{algorithm}'. Use: {', '.join(sorted(SUPPORTED_ALGORITHMS))}")
 
     folder_p   = _require_folder(folder)
-    baseline_p = Path(baseline_path).resolve()
+    baseline_p = _require_baseline_file(baseline_path)
     threads    = _validate_threads(threads)
     exclude    = exclude or []
 
@@ -383,9 +397,7 @@ def check_integrity(
     Compare current folder state to the stored baseline.
     Extra exclude patterns are merged with those stored in the baseline.
     """
-    baseline_p = Path(baseline_path).resolve()
-    if not baseline_p.exists():
-        raise FileNotFoundError(f"No baseline at '{baseline_p}'. Run 'create' first.")
+    baseline_p = _require_baseline_file(baseline_path, must_exist=True)
 
     data        = _load_baseline(baseline_p)
     algorithm   = data.get("algorithm", DEFAULT_ALGORITHM)

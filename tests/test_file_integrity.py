@@ -523,3 +523,27 @@ def test_pyproject_exposes_fim_entry_point() -> None:
     text = pyproject.read_text(encoding="utf-8")
     assert "fim = \"file_integrity:main\"" in text
     assert callable(fim.main)
+
+
+def test_create_rejects_directory_as_baseline(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    folder.mkdir()
+    (folder / "a.txt").write_text("ok", encoding="utf-8")
+    with pytest.raises(IsADirectoryError, match="directory, not a file"):
+        fim.create_baseline(str(folder), str(tmp_path), threads=1)
+
+
+def test_check_rejects_directory_as_baseline(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    folder.mkdir()
+    (folder / "a.txt").write_text("ok", encoding="utf-8")
+    with pytest.raises(IsADirectoryError, match="directory, not a file"):
+        fim.check_integrity(str(folder), str(tmp_path), threads=1)
+
+
+def test_main_reports_directory_baseline_cleanly(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    folder.mkdir()
+    (folder / "a.txt").write_text("ok", encoding="utf-8")
+    code = fim.main(["create", str(folder), "-b", str(tmp_path), "-t", "1"])
+    assert code == fim.EXIT_ERROR
