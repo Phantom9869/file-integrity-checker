@@ -139,7 +139,12 @@ class IntegrityReport:
         }
 
     def save(self, path: str) -> None:
-        _atomic_write_text(Path(path), json.dumps(self.to_dict(), indent=2))
+        dest = Path(path)
+        if dest.is_dir():
+            raise IsADirectoryError(
+                f"Report path is a directory, not a file: '{dest}'"
+            )
+        _atomic_write_text(dest, json.dumps(self.to_dict(), indent=2))
         print(f"  Report saved → '{path}'")
 
 # ── I/O helpers ───────────────────────────────────────────────────────

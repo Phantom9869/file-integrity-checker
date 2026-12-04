@@ -547,3 +547,30 @@ def test_main_reports_directory_baseline_cleanly(tmp_path: Path) -> None:
     (folder / "a.txt").write_text("ok", encoding="utf-8")
     code = fim.main(["create", str(folder), "-b", str(tmp_path), "-t", "1"])
     assert code == fim.EXIT_ERROR
+
+
+def test_report_save_rejects_a_directory(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    _write(folder / "a.txt")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+    report = _check(folder, baseline)
+    out_dir = tmp_path / "reports"
+    out_dir.mkdir()
+    with pytest.raises(IsADirectoryError, match="directory, not a file"):
+        report.save(str(out_dir))
+    assert list(out_dir.iterdir()) == []
+
+
+def test_main_reports_directory_output_cleanly(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    _write(folder / "a.txt")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+    out_dir = tmp_path / "reports"
+    out_dir.mkdir()
+    code = fim.main([
+        "check", str(folder), "-b", str(baseline), "-o", str(out_dir), "-t", "1",
+    ])
+    assert code == fim.EXIT_ERROR
+    assert list(out_dir.iterdir()) == []
