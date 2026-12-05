@@ -525,6 +525,44 @@ def test_pyproject_exposes_fim_entry_point() -> None:
     assert callable(fim.main)
 
 
+def test_create_refuses_to_overwrite_an_existing_baseline(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    _write(folder / "a.txt", "first")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+    original = baseline.read_text(encoding="utf-8")
+
+    _write(folder / "a.txt", "changed")
+    with pytest.raises(FileExistsError, match="already exists"):
+        _create(folder, baseline)
+    assert baseline.read_text(encoding="utf-8") == original
+
+
+def test_create_overwrites_baseline_with_force(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    _write(folder / "a.txt", "first")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+    original = baseline.read_text(encoding="utf-8")
+
+    _write(folder / "a.txt", "changed")
+    _create(folder, baseline, force=True)
+    assert baseline.read_text(encoding="utf-8") != original
+    report = _check(folder, baseline)
+    assert report.severity == "OK"
+
+
+def test_cli_create_requires_force_to_overwrite(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    _write(folder / "a.txt")
+    baseline = tmp_path / "baseline.json"
+    assert fim.main(["create", str(folder), "-b", str(baseline), "-t", "1"]) == 0
+    assert fim.main(["create", str(folder), "-b", str(baseline), "-t", "1"]) == fim.EXIT_ERROR
+    assert fim.main([
+        "create", str(folder), "-b", str(baseline), "-t", "1", "--force",
+    ]) == 0
+
+
 def test_create_rejects_directory_as_baseline(tmp_path: Path) -> None:
     folder = tmp_path / "watched"
     folder.mkdir()

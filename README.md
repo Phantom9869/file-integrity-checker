@@ -43,9 +43,13 @@ Continuous monitoring:
 fim watch ./watched --baseline baseline.json --interval 30
 ```
 
+A second `create` to the same baseline path is refused unless you pass
+`--force`, so an existing baseline is not overwritten by accident.
+
 Useful options (all commands accept `--baseline` / `-b` and `--exclude`):
 
 - `-a, --algorithm` — `sha256` (default), `sha512`, or `blake2b` (create only)
+- `--force` — overwrite an existing baseline (create only)
 - `-e, --exclude` — glob patterns to skip, for example `*.log` `.git/*`
 - `-t, --threads` — concurrent hashers (default: 8)
 - `-o, --output` — write the check report as JSON

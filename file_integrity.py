@@ -354,6 +354,7 @@ def create_baseline(
     algorithm:     str       = DEFAULT_ALGORITHM,
     exclude:       list[str] | None = None,
     threads:       int       = DEFAULT_THREADS,
+    force:         bool      = False,
 ) -> None:
     """
     Scan a folder concurrently and write hash + metadata baseline to JSON.
@@ -364,12 +365,17 @@ def create_baseline(
         algorithm:     sha256 | sha512 | blake2b
         exclude:       Glob patterns to skip, e.g. ["*.log", ".git/*"]
         threads:       Thread-pool size for concurrent hashing.
+        force:         Overwrite an existing baseline file.
     """
     if algorithm not in SUPPORTED_ALGORITHMS:
         raise ValueError(f"Unsupported algorithm '{algorithm}'. Use: {', '.join(sorted(SUPPORTED_ALGORITHMS))}")
 
     folder_p   = _require_folder(folder)
     baseline_p = _require_baseline_file(baseline_path)
+    if baseline_p.exists() and not force:
+        raise FileExistsError(
+            f"Baseline '{baseline_p}' already exists. Pass --force to overwrite it."
+        )
     threads    = _validate_threads(threads)
     exclude    = exclude or []
 
@@ -541,6 +547,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_c.add_argument("-e", "--exclude",   nargs="*", default=[], metavar="GLOB",
                      help="Glob patterns to skip, e.g. '*.log' '.git/*'")
     p_c.add_argument("-t", "--threads",   type=_positive_int, default=DEFAULT_THREADS)
+    p_c.add_argument("--force", action="store_true",
+                     help="overwrite an existing baseline file")
 
     p_k = sub.add_parser("check", help="Check integrity against the baseline")
     p_k.add_argument("folder")
@@ -565,7 +573,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "create":
             create_baseline(args.folder, args.baseline, args.algorithm,
-                            args.exclude, args.threads)
+                            args.exclude, args.threads, force=args.force)
             return EXIT_OK
 
         if args.command == "check":
