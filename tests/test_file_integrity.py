@@ -276,6 +276,24 @@ def test_tracked_file_replaced_by_symlink_is_modified(tmp_path: Path) -> None:
     assert report.missing == []
 
 
+def test_tracked_file_replaced_by_directory_is_modified(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    target = _write(folder / "a.txt", "original")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+
+    target.unlink()
+    target.mkdir()
+    (target / "nested.txt").write_text("inside", encoding="utf-8")
+    report = _check(folder, baseline)
+
+    assert report.severity == "CRITICAL"
+    assert len(report.modified) == 1
+    assert report.modified[0].path == "a.txt"
+    assert report.modified[0].detail == "replaced by a directory"
+    assert report.missing == []
+
+
 def test_hash_file_refuses_symlink(tmp_path: Path) -> None:
     real = _write(tmp_path / "real.txt", "data")
     link = tmp_path / "link.txt"

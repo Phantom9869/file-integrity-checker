@@ -438,6 +438,9 @@ def check_integrity(
             if on_disk is not None and on_disk.is_symlink():
                 changes.append(FileChange(
                     path, Status.MODIFIED, "replaced by a symlink"))
+            elif on_disk is not None and on_disk.is_dir():
+                changes.append(FileChange(
+                    path, Status.MODIFIED, "replaced by a directory"))
             else:
                 changes.append(FileChange(path, Status.MISSING))
             continue
