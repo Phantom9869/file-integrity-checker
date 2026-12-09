@@ -630,3 +630,49 @@ def test_main_reports_directory_output_cleanly(tmp_path: Path) -> None:
     ])
     assert code == fim.EXIT_ERROR
     assert list(out_dir.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "oops",
+        [],
+        {},
+        {"hash": 5},
+        {"hash": "abc", "size": "big"},
+        {"hash": "abc", "size": None},
+        {"hash": "abc", "size": -1},
+        {"hash": "abc", "permissions": 644},
+    ],
+)
+def test_malformed_baseline_entry_raises_clear_value_error(tmp_path: Path, entry) -> None:
+    import json
+
+    folder = tmp_path / "watched"
+    _write(folder / "a.txt")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+    data = json.loads(baseline.read_text(encoding="utf-8"))
+    data["files"]["a.txt"] = entry
+    baseline.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid entry for 'a.txt'"):
+        _check(folder, baseline)
+
+
+def test_cli_reports_malformed_baseline_entry_without_traceback(
+    tmp_path: Path, capsys
+) -> None:
+    import json
+
+    folder = tmp_path / "watched"
+    _write(folder / "a.txt")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+    data = json.loads(baseline.read_text(encoding="utf-8"))
+    data["files"]["a.txt"] = "oops"
+    baseline.write_text(json.dumps(data), encoding="utf-8")
+    code = fim.main(["check", str(folder), "-b", str(baseline)])
+    err = capsys.readouterr().err
+    assert code == fim.EXIT_ERROR
+    assert "invalid entry" in err
+    assert "Traceback" not in err

@@ -205,6 +205,7 @@ def _load_baseline(path: Path) -> dict:
             f"Baseline at '{path}' is missing the 'files' field. "
             "Recreate it with the 'create' command."
         )
+    _validate_file_entries(data["files"], path)
     algorithm = data.get("algorithm", DEFAULT_ALGORITHM)
     if algorithm not in SUPPORTED_ALGORITHMS:
         raise ValueError(
@@ -212,6 +213,41 @@ def _load_baseline(path: Path) -> dict:
             f"Use: {', '.join(sorted(SUPPORTED_ALGORITHMS))}"
         )
     return data
+
+
+def _validate_file_entries(files: dict, path: Path) -> None:
+    """Reject baseline entries that are not a record with a usable hash.
+
+    A hand-edited or truncated baseline can hold a string, a list, or an
+    object without a hash. Comparing against those used to crash with a
+    traceback, so fail with a clear message instead.
+    """
+    for rel, entry in files.items():
+        if not isinstance(entry, dict):
+            raise ValueError(
+                f"Baseline at '{path}' has an invalid entry for '{rel}': "
+                "expected an object with a 'hash' field. "
+                "Recreate it with the 'create' command."
+            )
+        if not isinstance(entry.get("hash"), str):
+            raise ValueError(
+                f"Baseline at '{path}' has an invalid entry for '{rel}': "
+                "'hash' must be a string. Recreate it with the 'create' command."
+            )
+        size = entry.get("size", 0)
+        if isinstance(size, bool) or not isinstance(size, int) or size < 0:
+            raise ValueError(
+                f"Baseline at '{path}' has an invalid entry for '{rel}': "
+                "'size' must be a non-negative integer. "
+                "Recreate it with the 'create' command."
+            )
+        perms = entry.get("permissions", "?")
+        if not isinstance(perms, str):
+            raise ValueError(
+                f"Baseline at '{path}' has an invalid entry for '{rel}': "
+                "'permissions' must be a string. "
+                "Recreate it with the 'create' command."
+            )
 
 # ── Hashing ───────────────────────────────────────────────────────────
 
