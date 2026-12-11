@@ -58,9 +58,10 @@ Useful options (all commands accept `--baseline` / `-b` and `--exclude`):
 
 ## What it flags
 
-- **MODIFIED** — content hash changed, or permissions changed (for example `chmod`), or a tracked regular file was replaced by a symlink
+- **MODIFIED** — content hash changed, or permissions changed (for example `chmod`), or a tracked regular file was replaced by a symlink, a directory, or a non-regular file such as a FIFO
 - **MISSING** — a file in the baseline is gone
 - **NEW** — a regular file appeared that is not in the baseline
+- **UNVERIFIED** — a file in the baseline is still there but could not be read (permission denied on it or on a folder above it), so it cannot be confirmed unchanged or missing
 
 Symlinks are not followed or hashed, so a link cannot pull files from
 outside the watched folder into the baseline. The baseline is written

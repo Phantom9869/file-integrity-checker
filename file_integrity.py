@@ -39,6 +39,7 @@ class Status(Enum):
     MODIFIED = "MODIFIED"
     MISSING  = "MISSING"
     NEW      = "NEW"
+    UNVERIFIED = "UNVERIFIED"
 
 # ── Data ──────────────────────────────────────────────────────────────
 
@@ -85,11 +86,13 @@ class IntegrityReport:
     def missing(self)  -> list[FileChange]: return [c for c in self.changes if c.status == Status.MISSING]
     @property
     def new(self)      -> list[FileChange]: return [c for c in self.changes if c.status == Status.NEW]
+    @property
+    def unverified(self) -> list[FileChange]: return [c for c in self.changes if c.status == Status.UNVERIFIED]
 
     @property
     def severity(self) -> str:
         if self.modified or self.missing: return "CRITICAL"
-        if self.new:                      return "WARNING"
+        if self.new or self.unverified:   return "WARNING"
         return "OK"
 
     # ── Display ──
@@ -99,6 +102,7 @@ class IntegrityReport:
         _icons = {Status.MODIFIED: "⚠️  [MODIFIED]",
                   Status.MISSING:  "❌  [MISSING] ",
                   Status.NEW:      "🆕  [NEW]     ",
+                  Status.UNVERIFIED: "❓  [UNVERIFIED]",
                   Status.OK:       "✅  [OK]      "}
 
         print(f"\n{'─'*w}")
@@ -122,7 +126,8 @@ class IntegrityReport:
         print(f"\n{'─'*w}")
         print(f"  {sev_icon} Severity : {self.severity}")
         print(f"  ok={len(self.ok)}  modified={len(self.modified)}  "
-              f"missing={len(self.missing)}  new={len(self.new)}  skipped={len(self.skipped)}")
+              f"missing={len(self.missing)}  new={len(self.new)}  "
+              f"unverified={len(self.unverified)}  skipped={len(self.skipped)}")
         print(f"{'─'*w}\n")
 
     def to_dict(self) -> dict:
@@ -132,6 +137,7 @@ class IntegrityReport:
             "severity": self.severity,
             "summary": {"ok": len(self.ok), "modified": len(self.modified),
                         "missing": len(self.missing), "new": len(self.new),
+                        "unverified": len(self.unverified),
                         "skipped": len(self.skipped)},
             "changes": [{"path": c.path, "status": c.status.value, "detail": c.detail}
                         for c in self.changes if c.status != Status.OK],
@@ -298,6 +304,28 @@ def _get_meta(filepath: Path, relative: str, algorithm: str) -> FileMeta:
     )
 
 # ── File walking ──────────────────────────────────────────────────────
+
+def _on_disk_kind(path: Path) -> str:
+    """Classify what is at path without following symlinks.
+
+    Returns "missing", "symlink", "dir", "file", "other" (FIFO, socket,
+    device), or "unreadable" when the entry or a parent folder cannot be
+    inspected. Uses os.lstat so a permission error is reported the same way
+    on every Python version.
+    """
+    try:
+        mode = os.lstat(path).st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        return "missing"
+    except OSError:
+        return "unreadable"
+    if stat.S_ISLNK(mode):
+        return "symlink"
+    if stat.S_ISDIR(mode):
+        return "dir"
+    if stat.S_ISREG(mode):
+        return "file"
+    return "other"
 
 def _contained_path(folder: Path, relative: str) -> Path | None:
     """Return folder/relative only if relative stays inside folder."""
@@ -471,12 +499,22 @@ def check_integrity(
         stored_meta = FileMeta.from_dict(path, stored_dict)
         if path not in current:
             on_disk = _contained_path(folder_p, path)
-            if on_disk is not None and on_disk.is_symlink():
+            kind = _on_disk_kind(on_disk) if on_disk is not None else "missing"
+            if kind == "symlink":
                 changes.append(FileChange(
                     path, Status.MODIFIED, "replaced by a symlink"))
-            elif on_disk is not None and on_disk.is_dir():
+            elif kind == "dir":
                 changes.append(FileChange(
                     path, Status.MODIFIED, "replaced by a directory"))
+            elif kind == "other":
+                changes.append(FileChange(
+                    path, Status.MODIFIED, "replaced by a non-regular file"))
+            elif kind == "unreadable" or (kind == "file" and path in skipped):
+                # The file is still there, it just could not be hashed
+                # (permission denied on it or on a parent folder). Calling
+                # that MISSING would report a deletion that never happened.
+                changes.append(FileChange(
+                    path, Status.UNVERIFIED, "could not be read"))
             else:
                 changes.append(FileChange(path, Status.MISSING))
             continue

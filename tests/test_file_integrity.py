@@ -676,3 +676,89 @@ def test_cli_reports_malformed_baseline_entry_without_traceback(
     assert code == fim.EXIT_ERROR
     assert "invalid entry" in err
     assert "Traceback" not in err
+
+
+needs_permissions = pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0,
+    reason="root can read files regardless of permission bits",
+)
+
+
+def _status_of(report, path: str):
+    return next(c for c in report.changes if c.path == path)
+
+
+@needs_permissions
+def test_unreadable_tracked_file_is_unverified_not_missing(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    target = _write(folder / "secret.txt")
+    _write(folder / "ok.txt")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+
+    target.chmod(0)
+    try:
+        report = fim.check_integrity(str(folder), str(baseline))
+    finally:
+        target.chmod(0o644)
+
+    change = _status_of(report, "secret.txt")
+    assert change.status == fim.Status.UNVERIFIED
+    assert "could not be read" in change.detail
+    assert report.missing == []
+    assert report.severity == "WARNING"
+
+
+@needs_permissions
+def test_tracked_file_in_unreadable_folder_is_unverified(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    _write(folder / "sub" / "a.txt")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+
+    (folder / "sub").chmod(0)
+    try:
+        report = fim.check_integrity(str(folder), str(baseline))
+    finally:
+        (folder / "sub").chmod(0o755)
+
+    assert _status_of(report, "sub/a.txt").status == fim.Status.UNVERIFIED
+    assert report.missing == []
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="FIFOs need a POSIX system")
+def test_tracked_file_replaced_by_fifo_is_modified(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    target = _write(folder / "pipe.txt")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+
+    target.unlink()
+    os.mkfifo(target)
+    report = fim.check_integrity(str(folder), str(baseline))
+
+    change = _status_of(report, "pipe.txt")
+    assert change.status == fim.Status.MODIFIED
+    assert "non-regular" in change.detail
+
+
+def test_deleted_tracked_file_is_still_missing(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    target = _write(folder / "gone.txt")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+
+    target.unlink()
+    report = fim.check_integrity(str(folder), str(baseline))
+
+    assert _status_of(report, "gone.txt").status == fim.Status.MISSING
+    assert report.severity == "CRITICAL"
+
+
+def test_report_summary_counts_unverified(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    _write(folder / "a.txt")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+    report = fim.check_integrity(str(folder), str(baseline))
+    assert report.to_dict()["summary"]["unverified"] == 0
