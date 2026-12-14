@@ -46,6 +46,10 @@ fim watch ./watched --baseline baseline.json --interval 30
 A second `create` to the same baseline path is refused unless you pass
 `--force`, so an existing baseline is not overwritten by accident.
 
+Hashes in the baseline are compared without regard to case, so a digest
+written in upper case still matches. A baseline whose hash is not a hex
+digest of the right length for its algorithm is rejected as a bad baseline.
+
 Useful options (all commands accept `--baseline` / `-b` and `--exclude`):
 
 - `-a, --algorithm` — `sha256` (default), `sha512`, or `blake2b` (create only)

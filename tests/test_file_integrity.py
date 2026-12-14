@@ -762,3 +762,54 @@ def test_report_summary_counts_unverified(tmp_path: Path) -> None:
     _create(folder, baseline)
     report = fim.check_integrity(str(folder), str(baseline))
     assert report.to_dict()["summary"]["unverified"] == 0
+
+
+def _rewrite_first_hash(baseline: Path, change) -> str:
+    import json
+    data = json.loads(baseline.read_text(encoding="utf-8"))
+    name = sorted(data["files"])[0]
+    data["files"][name]["hash"] = change(data["files"][name]["hash"])
+    baseline.write_text(json.dumps(data), encoding="utf-8")
+    return name
+
+
+def test_uppercase_hash_in_baseline_still_matches(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    _write(folder / "a.txt")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+    _rewrite_first_hash(baseline, str.upper)
+    report = _check(folder, baseline)
+    assert [c.status for c in report.changes] == [fim.Status.OK]
+
+
+def test_uppercase_hash_still_detects_a_real_change(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    target = _write(folder / "a.txt", "hello")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+    _rewrite_first_hash(baseline, str.upper)
+    target.write_text("jello", encoding="utf-8")
+    report = _check(folder, baseline)
+    assert [c.status for c in report.changes] == [fim.Status.MODIFIED]
+
+
+@pytest.mark.parametrize("bad", [lambda h: h[:-2], lambda h: "zz" + h[2:], lambda h: ""])
+def test_hash_that_is_not_a_digest_is_rejected(tmp_path: Path, bad) -> None:
+    folder = tmp_path / "watched"
+    _write(folder / "a.txt")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline)
+    name = _rewrite_first_hash(baseline, bad)
+    with pytest.raises(ValueError, match=f"invalid entry for '{name}'.*hex digest"):
+        _check(folder, baseline)
+
+
+def test_sha512_baseline_accepts_128_character_digests(tmp_path: Path) -> None:
+    folder = tmp_path / "watched"
+    _write(folder / "a.txt")
+    baseline = tmp_path / "baseline.json"
+    _create(folder, baseline, algorithm="sha512")
+    _rewrite_first_hash(baseline, str.upper)
+    report = _check(folder, baseline)
+    assert [c.status for c in report.changes] == [fim.Status.OK]

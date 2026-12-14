@@ -25,6 +25,7 @@ CHUNK_SIZE        = 65536   # 64 KB
 DEFAULT_THREADS   = 8
 DEFAULT_POLL_SECS = 30
 SUPPORTED_ALGORITHMS = {"sha256", "sha512", "blake2b"}
+_DIGEST_HEX_LENGTH = {"sha256": 64, "sha512": 128, "blake2b": 128}
 
 # CLI exit codes: check uses 0/1/2 by severity; 3 is any operational error.
 EXIT_OK       = 0
@@ -211,17 +212,17 @@ def _load_baseline(path: Path) -> dict:
             f"Baseline at '{path}' is missing the 'files' field. "
             "Recreate it with the 'create' command."
         )
-    _validate_file_entries(data["files"], path)
     algorithm = data.get("algorithm", DEFAULT_ALGORITHM)
     if algorithm not in SUPPORTED_ALGORITHMS:
         raise ValueError(
             f"Unsupported algorithm '{algorithm}' in baseline. "
             f"Use: {', '.join(sorted(SUPPORTED_ALGORITHMS))}"
         )
+    _validate_file_entries(data["files"], path, algorithm)
     return data
 
 
-def _validate_file_entries(files: dict, path: Path) -> None:
+def _validate_file_entries(files: dict, path: Path, algorithm_name: str = DEFAULT_ALGORITHM) -> None:
     """Reject baseline entries that are not a record with a usable hash.
 
     A hand-edited or truncated baseline can hold a string, a list, or an
@@ -235,10 +236,25 @@ def _validate_file_entries(files: dict, path: Path) -> None:
                 "expected an object with a 'hash' field. "
                 "Recreate it with the 'create' command."
             )
-        if not isinstance(entry.get("hash"), str):
+        digest = entry.get("hash")
+        if not isinstance(digest, str):
             raise ValueError(
                 f"Baseline at '{path}' has an invalid entry for '{rel}': "
                 "'hash' must be a string. Recreate it with the 'create' command."
+            )
+        # Hex digests are case-insensitive, and sha256sum or other tools may
+        # write them in upper case. Anything that is not a hex digest of the
+        # right length can never match, so it is a broken baseline, not a
+        # changed file.
+        expected_len = _DIGEST_HEX_LENGTH.get(algorithm_name)
+        if expected_len and (
+            len(digest) != expected_len
+            or any(c not in "0123456789abcdefABCDEF" for c in digest)
+        ):
+            raise ValueError(
+                f"Baseline at '{path}' has an invalid entry for '{rel}': "
+                f"'hash' must be a {expected_len}-character {algorithm_name} hex digest. "
+                "Recreate it with the 'create' command."
             )
         size = entry.get("size", 0)
         if isinstance(size, bool) or not isinstance(size, int) or size < 0:
@@ -521,7 +537,7 @@ def check_integrity(
 
         cur = current[path]
         parts = []
-        if cur.hash != stored_meta.hash:
+        if cur.hash.lower() != stored_meta.hash.lower():
             # Describe exactly what the OS-level metadata shows changed
             if cur.size != stored_meta.size:
                 delta = cur.size - stored_meta.size
